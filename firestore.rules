@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Users ─────────────────────────────────────────────────────
+    // Each user can only read/write their own profile document.
+    match /users/{userId} {
+      allow read, write: if request.auth != null
+                         && request.auth.uid == userId;
+    }
+
+    // ── Trips ─────────────────────────────────────────────────────
+    // A user can only access trips where userId matches their UID.
+    match /trips/{tripId} {
+      allow create: if request.auth != null
+                    && request.resource.data.userId == request.auth.uid;
+      allow read, update, delete: if request.auth != null
+                                  && resource.data.userId == request.auth.uid;
+
+      // Itinerary subcollection — inherits trip ownership check
+      match /itinerary/{dayId} {
+        allow read, write: if request.auth != null
+                           && get(/databases/$(database)/documents/trips/$(tripId)).data.userId == request.auth.uid;
+      }
+
+      // Realtime subcollection (weather, traffic, crowd)
+      match /realtime/{docId} {
+        allow read, write: if request.auth != null
+                           && get(/databases/$(database)/documents/trips/$(tripId)).data.userId == request.auth.uid;
+      }
+
+      // Bookings subcollection
+      match /bookings/{bookingId} {
+        allow read, write: if request.auth != null
+                           && get(/databases/$(database)/documents/trips/$(tripId)).data.userId == request.auth.uid;
+      }
+    }
+  }
+}
