@@ -162,33 +162,33 @@ const CreateTrip = () => {
   };
 
   /** Generate AI itinerary (mock implementation) */
-  const generateItinerary = async (params: {
-    destination: string;
-    days: number;
-    budget: number;
-    travelStyle: string;
-  }): Promise<GeneratedItinerary> => {
-    // Simulate AI delay
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+  // const generateItinerary = async (params: {
+  //   destination: string;
+  //   days: number;
+  //   budget: number;
+  //   travelStyle: string;
+  // }): Promise<GeneratedItinerary> => {
+  //   // Simulate AI delay
+  //   await new Promise((resolve) => setTimeout(resolve, 2000));
 
-    const activities: Record<string, string[]> = {
-      Budget: ["Local market visit", "Street food tour", "Free walking tour", "Public transit exploration"],
-      Luxury: ["Fine dining experience", "Spa treatment", "Private city tour", "Premium shopping"],
-      Adventure: ["Hiking excursion", "Water sports", "Rock climbing", "Mountain biking"],
-      Family: ["Theme park visit", "Beach day", "Zoo & aquarium tour", "Family cooking class"],
-    };
+  //   const activities: Record<string, string[]> = {
+  //     Budget: ["Local market visit", "Street food tour", "Free walking tour", "Public transit exploration"],
+  //     Luxury: ["Fine dining experience", "Spa treatment", "Private city tour", "Premium shopping"],
+  //     Adventure: ["Hiking excursion", "Water sports", "Rock climbing", "Mountain biking"],
+  //     Family: ["Theme park visit", "Beach day", "Zoo & aquarium tour", "Family cooking class"],
+  //   };
 
-    const selectedActivities = activities[params.travelStyle] || activities.Budget;
+  //   const selectedActivities = activities[params.travelStyle] || activities.Budget;
 
-    return {
-      summary: `A ${params.days}-day ${params.travelStyle.toLowerCase()} trip to ${params.destination} with a budget of ${params.budget}`,
-      days: Array.from({ length: params.days }, (_, i) => ({
-        day: i + 1,
-        title: `Day ${i + 1}: Exploring ${params.destination}`,
-        activities: selectedActivities.slice(0, 3),
-      })),
-    };
-  };
+  //   return {
+  //     summary: `A ${params.days}-day ${params.travelStyle.toLowerCase()} trip to ${params.destination} with a budget of ${params.budget}`,
+  //     days: Array.from({ length: params.days }, (_, i) => ({
+  //       day: i + 1,
+  //       title: `Day ${i + 1}: Exploring ${params.destination}`,
+  //       activities: selectedActivities.slice(0, 3),
+  //     })),
+  //   };
+  // };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -204,13 +204,24 @@ const CreateTrip = () => {
     setLoading(true);
 
     try {
-      const itinerary: GeneratedItinerary = await generateItinerary({
-        destination: form.destination.trim(),
-        days: Number(form.days),
-        budget: Number(form.budgetAmount),
-        travelStyle: form.travelStyle,
+      // const itinerary: GeneratedItinerary = await generateItinerary({
+      //   destination: form.destination.trim(),
+      //   days: Number(form.days),
+      //   budget: Number(form.budgetAmount),
+      //   travelStyle: form.travelStyle,
+      const response = await fetch("http://127.0.0.1:8000/generate-trip", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          destination: form.destination.trim(),
+          days: Number(form.days),
+          budget: Number(form.budgetAmount),
+          travelStyle: form.travelStyle,
+        }),
       });
-
+       const itinerary: GeneratedItinerary = await response.json();
       navigate("/trip-preview", {
         state: {
           tripData: {

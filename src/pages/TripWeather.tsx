@@ -35,14 +35,29 @@ interface WeatherDay {
   wind: number;
 }
 
-type TrafficLevel = "Low" | "Moderate" | "Heavy";
-
-interface Restaurant {
-  name: string;
-  cuisine: string;
-  crowd: "Low" | "Moderate" | "Busy";
-  occupancy: number;
+interface CurrentWeather {
+  available: boolean;
+  message?: string;
+  temperature?: number;
+  description?: string;
+  humidity?: number;
+  windSpeed?: number;
 }
+
+interface ForecastResponse {
+  available: boolean;
+  message?: string;
+  days: Array<{
+    day: number;
+    date: string;
+    temp: number;
+    condition: string;
+    humidity?: number | null;
+    wind?: number | null;
+  }>;
+}
+
+type TrafficLevel = "Low" | "Moderate" | "Heavy";
 
 // ─── Floating emojis config ─────────────────────────────────────────
 
@@ -66,72 +81,31 @@ const WEATHER_ICONS: Record<string, string> = {
   Clear: "🌙",
 };
 
-const CONDITIONS = ["Sunny", "Partly Cloudy", "Cloudy", "Rainy", "Windy", "Clear"];
-
-// ─── Mock weather generator ─────────────────────────────────────────
-
-const generateMockWeather = (
-  destination: string,
-  startDate: string,
-  days: number
-): WeatherDay[] => {
-  // Use destination length as a seed for deterministic-ish results
-  const seed = destination.length;
-  const start = new Date(startDate);
-
-  return Array.from({ length: days }, (_, i) => {
-    const date = new Date(start);
-    date.setDate(date.getDate() + i);
-    const conditionIdx = (seed + i * 3) % CONDITIONS.length;
-    const condition = CONDITIONS[conditionIdx];
-
-    return {
-      day: i + 1,
-      date: date.toLocaleDateString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      }),
-      icon: WEATHER_ICONS[condition] || "☀️",
-      temp: Math.round(20 + ((seed + i * 7) % 18)),
-      condition,
-      humidity: 40 + ((seed + i * 5) % 45),
-      wind: 5 + ((seed + i * 3) % 25),
-    };
-  });
+const formatForecastDate = (isoDate: string): string => {
+  try {
+    const d = new Date(`${isoDate}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return isoDate;
+    return d.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+  } catch {
+    return isoDate;
+  }
 };
 
-// ─── Mock restaurant data ───────────────────────────────────────────
-
-const generateMockRestaurants = (destination: string): Restaurant[] => {
-  const crowds: Restaurant["crowd"][] = ["Low", "Moderate", "Busy"];
-  return [
-    {
-      name: `${destination} Local Kitchen`,
-      cuisine: "Traditional",
-      crowd: crowds[destination.length % 3],
-      occupancy: 25 + (destination.length * 7) % 60,
-    },
-    {
-      name: `Café ${destination}`,
-      cuisine: "Café / Brunch",
-      crowd: crowds[(destination.length + 1) % 3],
-      occupancy: 30 + (destination.length * 11) % 55,
-    },
-    {
-      name: `The ${destination} Grill`,
-      cuisine: "BBQ & Grill",
-      crowd: crowds[(destination.length + 2) % 3],
-      occupancy: 20 + (destination.length * 13) % 65,
-    },
-    {
-      name: `Street Food Market`,
-      cuisine: "Street Food",
-      crowd: crowds[(destination.length * 2) % 3],
-      occupancy: 40 + (destination.length * 9) % 50,
-    },
-  ];
+const normalizeCondition = (raw: string): string => {
+  const v = (raw || "").toLowerCase();
+  if (v.includes("clear")) return "Sunny";
+  if (v.includes("rain") || v.includes("drizzle")) return "Rainy";
+  if (v.includes("storm") || v.includes("thunder")) return "Stormy";
+  if (v.includes("snow")) return "Snowy";
+  if (v.includes("wind")) return "Windy";
+  if (v.includes("cloud")) return "Cloudy";
+  return "Partly Cloudy";
 };
+
 
 // ─── Animation variants ─────────────────────────────────────────────
 
@@ -149,29 +123,7 @@ const cardSlide = {
   }),
 };
 
-const staggerContainer = {
-  hidden: {},
-  visible: { transition: { staggerChildren: 0.1 } },
-};
-
-const staggerItem = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.4 } },
-};
-
 // ─── Helpers ────────────────────────────────────────────────────────
-
-const crowdColor = (level: string) => {
-  if (level === "Low") return "bg-green-500";
-  if (level === "Moderate") return "bg-yellow-500";
-  return "bg-red-500";
-};
-
-const crowdBadge = (level: string) => {
-  if (level === "Low") return { bg: "bg-green-100", text: "text-green-700", dot: "🟢" };
-  if (level === "Moderate") return { bg: "bg-yellow-100", text: "text-yellow-700", dot: "🟡" };
-  return { bg: "bg-red-100", text: "text-red-600", dot: "🔴" };
-};
 
 const trafficInfo = (level: TrafficLevel) => {
   if (level === "Low") return { dot: "🟢", color: "text-green-600", pulse: "bg-green-500" };
@@ -188,7 +140,7 @@ const TripWeather = () => {
 
   const [destination, setDestination] = useState("");
   const [weather, setWeather] = useState<WeatherDay[]>([]);
-  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [currentWeather, setCurrentWeather] = useState<CurrentWeather | null>(null);
   const [trafficLevel, setTrafficLevel] = useState<TrafficLevel>("Low");
   const [loading, setLoading] = useState(true);
   const [weatherLoading, setWeatherLoading] = useState(true);
@@ -221,19 +173,53 @@ const TripWeather = () => {
         setDestination(data.destination);
         setLoading(false);
 
-        // Simulate weather fetch delay
         setWeatherLoading(true);
-        await new Promise((r) => setTimeout(r, 1500));
-        const weatherData = generateMockWeather(
-          data.destination,
-          data.startDate,
-          data.days
-        );
-        setWeather(weatherData);
-        setWeatherLoading(false);
+        setCurrentWeather(null);
+        try {
+          const url = new URL("http://127.0.0.1:8000/weather");
+          url.searchParams.set("city", data.destination);
+          const resp = await fetch(url.toString());
+          const payload = (await resp.json()) as CurrentWeather;
+          if (payload && payload.available) {
+            setCurrentWeather(payload);
+          } else {
+            setCurrentWeather({
+              available: false,
+              message: payload?.message || "Weather data currently unavailable",
+            });
+          }
+        } catch {
+          setCurrentWeather({ available: false, message: "Weather data currently unavailable" });
+        }
 
-        // Generate restaurant data
-        setRestaurants(generateMockRestaurants(data.destination));
+        try {
+          const url = new URL("http://127.0.0.1:8000/forecast");
+          url.searchParams.set("city", data.destination);
+          const resp = await fetch(url.toString());
+          const payload = (await resp.json()) as ForecastResponse;
+
+          if (payload?.available && Array.isArray(payload.days) && payload.days.length > 0) {
+            const mapped: WeatherDay[] = payload.days.map((d) => {
+              const condition = normalizeCondition(d.condition);
+              return {
+                day: d.day,
+                date: formatForecastDate(d.date),
+                icon: WEATHER_ICONS[condition] || "☀️",
+                temp: Math.round(d.temp),
+                condition,
+                humidity: Math.round((d.humidity ?? 0) as number),
+                wind: Math.round((d.wind ?? 0) as number),
+              };
+            });
+            setWeather(mapped);
+          } else {
+            setWeather([]);
+          }
+        } catch {
+          setWeather([]);
+        }
+
+        setWeatherLoading(false);
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : "Failed to load trip.");
         setLoading(false);
@@ -340,6 +326,40 @@ const TripWeather = () => {
             Weather, traffic &amp; crowd vibes for <span className="font-semibold text-gray-700">{destination}</span> ✨
           </p>
         </motion.div>
+
+        <motion.section
+          variants={sectionVariants}
+          initial="hidden"
+          animate="visible"
+          className="mb-10"
+        >
+          <h2 className="text-2xl font-bold text-gray-800 mb-4">🌡️ Current Weather</h2>
+
+          {weatherLoading ? (
+            <div className="bg-white rounded-2xl shadow-md p-8 text-center animate-pulse">
+              <div className="h-4 w-40 bg-gray-200 rounded mx-auto mb-3" />
+              <div className="h-3 w-56 bg-gray-200 rounded mx-auto" />
+            </div>
+          ) : currentWeather?.available ? (
+            <div className="bg-white rounded-2xl shadow-md p-8">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm text-gray-500">{destination}</p>
+                  <p className="text-3xl font-bold text-gray-800">{Math.round(currentWeather.temperature ?? 0)}°C</p>
+                  <p className="text-sm text-gray-600 capitalize">{currentWeather.description}</p>
+                </div>
+                <div className="text-sm text-gray-600 space-y-1">
+                  <p>💧 Humidity: {currentWeather.humidity}%</p>
+                  <p>💨 Wind: {currentWeather.windSpeed} m/s</p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl shadow-md p-8 text-center">
+              <p className="text-gray-500">{currentWeather?.message || "Weather data currently unavailable"}</p>
+            </div>
+          )}
+        </motion.section>
 
         {/* ══════════════════════════════════════════════════════ */}
         {/* SECTION 1 — WEATHER FORECAST                         */}
@@ -448,59 +468,6 @@ const TripWeather = () => {
               Traffic: {trafficLevel}
             </p>
             <span className="text-xs text-gray-400">(updates every 30s)</span>
-          </motion.div>
-        </motion.section>
-
-        {/* ══════════════════════════════════════════════════════ */}
-        {/* SECTION 3 — RESTAURANT CROWD LEVEL                   */}
-        {/* ══════════════════════════════════════════════════════ */}
-        <motion.section
-          variants={sectionVariants}
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true }}
-          className="bg-white rounded-2xl shadow-lg p-8 mb-10"
-        >
-          <h2 className="text-2xl font-bold text-gray-800 mb-6">🍽️ Restaurant Crowd Level</h2>
-
-          <motion.div
-            variants={staggerContainer}
-            initial="hidden"
-            animate="visible"
-            className="grid gap-4 sm:grid-cols-2"
-          >
-            {restaurants.map((r) => {
-              const badge = crowdBadge(r.crowd);
-              return (
-                <motion.div
-                  key={r.name}
-                  variants={staggerItem}
-                  className="rounded-xl border border-gray-100 bg-gray-50 p-5 hover:shadow-md hover:-translate-y-1 transition-all duration-300"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xl">🍴</span>
-                      <h3 className="font-semibold text-gray-800">{r.name}</h3>
-                    </div>
-                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${badge.bg} ${badge.text}`}>
-                      {badge.dot} {r.crowd}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-500 mb-3">{r.cuisine}</p>
-
-                  {/* Occupancy bar */}
-                  <div className="h-2 w-full rounded-full bg-gray-200 overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${r.occupancy}%` }}
-                      transition={{ duration: 1, ease: "easeOut" }}
-                      className={`h-full rounded-full ${crowdColor(r.crowd)}`}
-                    />
-                  </div>
-                  <p className="text-xs text-gray-400 mt-1 text-right">{r.occupancy}% occupancy</p>
-                </motion.div>
-              );
-            })}
           </motion.div>
         </motion.section>
 

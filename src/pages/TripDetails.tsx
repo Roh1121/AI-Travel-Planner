@@ -36,9 +36,7 @@ interface TripDoc extends FirestoreTrip {
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
-const ACTIVITY_EMOJIS = ["🏛️", "🍽️", "🚶", "🎭", "🛍️", "🌅", "🏖️", "⛰️", "🎶", "📸"];
-
-const getEmoji = (index: number): string => ACTIVITY_EMOJIS[index % ACTIVITY_EMOJIS.length];
+const getEmoji = (): string => "📍";
 
 const getCurrencySymbol = (code?: string): string => {
   switch (code) {
@@ -217,7 +215,7 @@ const TripDetails = () => {
                   <ul className="space-y-2">
                     {day.activities.map((activity: string, idx: number) => (
                       <li key={idx} className="flex items-start gap-2 text-sm text-gray-700">
-                        <span className="mt-0.5">{getEmoji(idx)}</span>
+                        <span className="mt-0.5">{getEmoji()}</span>
                         <span>{activity}</span>
                       </li>
                     ))}
