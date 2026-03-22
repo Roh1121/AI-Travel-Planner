@@ -38,7 +38,7 @@ const Home = () => {
           required
         />
 
-        <label htmlFor="budget">Budget ($)</label>
+        <label htmlFor="budget">Budget (₹)</label>
         <input
           id="budget"
           type="number"

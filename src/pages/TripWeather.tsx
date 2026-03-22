@@ -434,7 +434,7 @@ const TripWeather = () => {
           className="bg-white rounded-2xl shadow-lg p-8 mb-10"
         >
           <div className="flex items-center gap-3 mb-6">
-            <h2 className="text-2xl font-bold text-gray-800">🚦 Live Traffic</h2>
+            <h2 className="text-2xl font-bold text-gray-800">🚦 Live Map</h2>
             <span className="relative flex h-3 w-3">
               <span className={`absolute inline-flex h-full w-full animate-ping rounded-full ${tInfo.pulse} opacity-75`} />
               <span className={`relative inline-flex h-3 w-3 rounded-full ${tInfo.pulse}`} />

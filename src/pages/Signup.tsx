@@ -2,7 +2,7 @@
  * Signup Page
  *
  * Provides an email/password registration form with full name.
- * On success the user is redirected to the home page.
+ * On success the user is redirected to the dashboard.
  * A Firestore user document is automatically created by authService.signUp.
  */
 
@@ -44,7 +44,7 @@ const Signup = () => {
 
     try {
       await signUp(email, password, fullName.trim());
-      navigate("/", { replace: true });
+      navigate("/dashboard", { replace: true });
     } catch (err: unknown) {
       if (err instanceof Error) {
         setError(err.message);
@@ -57,12 +57,22 @@ const Signup = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-yellow-100 to-white px-4 py-12">
+    <div className="min-h-screen flex items-center justify-center relative overflow-hidden">
+      {/* Background Image */}
+      <div 
+        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+        style={{ 
+          backgroundImage: "url('https://images.unsplash.com/photo-1506929562872-bb421503ef21?w=1920&q=80')",
+        }}
+      />
+      {/* Overlay */}
+      <div className="absolute inset-0 bg-black/40" />
+
       <motion.div
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="w-full max-w-md bg-white shadow-xl rounded-2xl p-10"
+        className="relative z-10 w-full max-w-md bg-white/95 backdrop-blur-sm shadow-2xl rounded-2xl p-10"
       >
         <form onSubmit={handleSubmit}>
           <div className="text-center mb-8">

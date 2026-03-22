@@ -50,9 +50,9 @@ interface StyleOption {
 // ─── Constants ───────────────────────────────────────────────────────
 
 const CURRENCIES: { value: Currency; symbol: string; label: string }[] = [
-  { value: "INR", symbol: "\u20B9", label: "INR" },
-  { value: "USD", symbol: "$", label: "USD" },
-  { value: "GBP", symbol: "\u00A3", label: "GBP" },
+  { value: "INR", symbol: "₹", label: "INR" },
+  { value: "USD", symbol: "₹", label: "USD" },
+  { value: "GBP", symbol: "£", label: "GBP" },
 ];
 
 const TRAVEL_STYLES: StyleOption[] = [
@@ -112,6 +112,22 @@ const CreateTrip = () => {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!form.startDate || !form.endDate) return;
+    if (form.endDate < form.startDate) return;
+
+    const start = new Date(`${form.startDate}T00:00:00Z`);
+    const end = new Date(`${form.endDate}T00:00:00Z`);
+
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return;
+
+    const diffDays = Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
+    if (diffDays >= 1 && diffDays <= 365) {
+      setForm((prev) => ({ ...prev, days: String(diffDays) }));
+      setErrors((prev) => ({ ...prev, days: undefined }));
+    }
+  }, [form.startDate, form.endDate]);
 
   const updateField = (key: keyof FormState, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -181,7 +197,7 @@ const CreateTrip = () => {
   //   const selectedActivities = activities[params.travelStyle] || activities.Budget;
 
   //   return {
-  //     summary: `A ${params.days}-day ${params.travelStyle.toLowerCase()} trip to ${params.destination} with a budget of ${params.budget}`,
+  //     summary: `A ${params.days}-day ${params.travelStyle.toLowerCase()} trip to ${params.destination} with a budget of ₹${params.budget}`,
   //     days: Array.from({ length: params.days }, (_, i) => ({
   //       day: i + 1,
   //       title: `Day ${i + 1}: Exploring ${params.destination}`,
@@ -250,7 +266,7 @@ const CreateTrip = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-yellow-100 to-white px-4 py-12">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-white to-yellow-50 px-4 py-12">
       <motion.div
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
@@ -259,12 +275,17 @@ const CreateTrip = () => {
       >
         <form onSubmit={handleSubmit}>
           {/* Title */}
-          <div className="text-center mb-8">
-            <h2 className="text-3xl font-bold text-gray-800">
-              Let&apos;s Craft Your Dream Journey!
+          <div className="text-center mb-10">
+            <div className="flex items-center justify-center gap-3 mb-3">
+              <span className="text-4xl">✈️</span>
+              <span className="text-4xl">🌍</span>
+            </div>
+            <h2 className="text-4xl font-bold bg-gradient-to-r from-blue-900 via-blue-700 to-blue-500 bg-clip-text text-transparent">
+              Plan Your Next Adventure
             </h2>
-            <p className="mt-2 text-gray-500">
-              Tell us a little about your adventure and we&apos;ll handle the magic
+            <div className="w-24 h-1 bg-gradient-to-r from-blue-900 to-blue-500 rounded-full mx-auto mt-4"></div>
+            <p className="mt-4 text-gray-500 text-lg">
+              Tell us about your trip and let our AI create the perfect itinerary for you
             </p>
           </div>
 
@@ -291,54 +312,21 @@ const CreateTrip = () => {
             )}
           </div>
 
-          {/* Destination with Autocomplete */}
-          <div className="mb-5 relative" ref={suggestionRef}>
+          {/* Destination */}
+          <div className="mb-5">
             <label className="block text-sm font-semibold text-gray-700 mb-1">
               Where are we heading?
             </label>
             <input
               type="text"
-              placeholder="Search a destination..."
+              placeholder="e.g. Paris, France"
               value={form.destination}
-              onChange={(e) => handleDestinationChange(e.target.value)}
-              onFocus={() => {
-                if (form.destination.trim().length > 0 && filteredDestinations.length > 0) {
-                  setShowSuggestions(true);
-                }
-              }}
+              onChange={(e) => updateField("destination", e.target.value)}
               className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm text-gray-800 placeholder-gray-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
             />
             {errors.destination && (
               <span className="mt-1 block text-xs text-red-500">{errors.destination}</span>
             )}
-
-            {/* Autocomplete Dropdown */}
-            <AnimatePresence>
-              {showSuggestions && (
-                <motion.div
-                  initial={{ opacity: 0, y: -5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -5 }}
-                  className="absolute z-50 mt-1 w-full rounded-xl bg-white shadow-lg border border-gray-100 max-h-60 overflow-y-auto"
-                >
-                  {filteredDestinations.map((d) => (
-                    <button
-                      key={d.name}
-                      type="button"
-                      onClick={() => selectDestination(d.name)}
-                      className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-blue-50 transition"
-                    >
-                      <img
-                        src={d.image}
-                        alt={d.name}
-                        className="h-9 w-9 rounded-full object-cover"
-                      />
-                      <span className="text-sm font-medium text-gray-700">{d.name}</span>
-                    </button>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
 
           {/* Dates Row */}
@@ -384,7 +372,7 @@ const CreateTrip = () => {
               min={1}
               max={30}
               value={form.days}
-              onChange={(e) => updateField("days", e.target.value)}
+              readOnly
               className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm text-gray-800 placeholder-gray-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
             />
             {errors.days && (
@@ -410,11 +398,12 @@ const CreateTrip = () => {
                 ))}
               </select>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
                 placeholder={`e.g. 3000`}
-                min={0}
                 value={form.budgetAmount}
-                onChange={(e) => updateField("budgetAmount", e.target.value)}
+                onChange={(e) => updateField("budgetAmount", e.target.value.replace(/[^0-9]/g, ""))}
                 className="flex-1 rounded-xl border border-gray-300 px-4 py-3 text-sm text-gray-800 placeholder-gray-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
               />
             </div>

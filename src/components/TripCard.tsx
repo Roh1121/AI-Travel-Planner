@@ -29,7 +29,7 @@ const TripCard = ({ trip }: TripCardProps) => {
           <strong>Dates:</strong> {trip.startDate} → {trip.endDate}
         </p>
         <p>
-          <strong>Budget:</strong> ${trip.budget.toLocaleString()}
+          <strong>Budget:</strong> ₹{trip.budget.toLocaleString()}
         </p>
       </div>
 

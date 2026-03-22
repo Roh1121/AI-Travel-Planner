@@ -15,7 +15,7 @@ import type { TripPreviewState, ItineraryDay } from "../types/itinerary";
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
-const getEmoji = (): string => "📍";
+const getEmoji = (): string => "🧭";
 
 const TripPreview = () => {
   const navigate = useNavigate();
@@ -147,7 +147,7 @@ const TripPreview = () => {
             </div>
             <div className="rounded-xl bg-yellow-50 p-4">
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Budget</p>
-              <p className="mt-1 text-sm font-bold text-gray-800">${tripData.budget.toLocaleString()}</p>
+              <p className="mt-1 text-sm font-bold text-gray-800">₹{tripData.budget.toLocaleString()}</p>
             </div>
             <div className="rounded-xl bg-yellow-50 p-4">
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Style</p>

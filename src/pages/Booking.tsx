@@ -38,7 +38,7 @@ const Booking = () => {
               <strong>Provider:</strong> {booking.provider}
             </p>
             <p>
-              <strong>Price:</strong> ${booking.price.toLocaleString()}
+              <strong>Price:</strong> ₹{booking.price.toLocaleString()}
             </p>
           </div>
         ))}

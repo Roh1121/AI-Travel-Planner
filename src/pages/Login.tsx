@@ -45,13 +45,22 @@ const Login = () => {
   };
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center bg-gradient-to-b from-yellow-100 to-white px-4 py-12 overflow-hidden">
-
+    <div className="min-h-screen flex items-center justify-center relative overflow-hidden">
+      {/* Background Image */}
+      <div 
+        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+        style={{ 
+          backgroundImage: "url('https://images.unsplash.com/photo-1534430480872-3498386e7856?w=1920&q=80')",
+        }}
+      />
+      {/* Overlay */}
+      <div className="absolute inset-0 bg-black/50" />
+      
       {/* Floating background emojis */}
       {FLOATING_EMOJIS.map((f, i) => (
         <motion.span
           key={i}
-          className="pointer-events-none absolute text-5xl opacity-[0.07] select-none"
+          className="absolute text-4xl opacity-20"
           style={{ top: f.top, left: f.left, right: f.right }}
           animate={{ y: [0, -18, 0] }}
           transition={{ repeat: Infinity, duration: 4, delay: f.delay, ease: "easeInOut" }}
@@ -64,7 +73,7 @@ const Login = () => {
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="relative z-10 w-full max-w-md bg-white shadow-xl rounded-2xl p-10"
+        className="relative z-10 w-full max-w-md bg-white/95 backdrop-blur-sm shadow-2xl rounded-2xl p-10"
       >
         <form onSubmit={handleSubmit}>
           <div className="text-center mb-8">

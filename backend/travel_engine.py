@@ -1,6 +1,7 @@
 import random
 import re
 import time
+import hashlib
 from typing import Dict, Iterable, List, Optional, Tuple
 
 import requests
@@ -24,9 +25,9 @@ def _request_json(
     *,
     params: Optional[dict] = None,
     data: Optional[object] = None,
-    timeout_s: int = 15,
-    retries: int = 2,
-    backoff_s: float = 1.2,
+    timeout_s: int = 8,
+    retries: int = 1,
+    backoff_s: float = 0.8,
 ) -> Optional[dict]:
     last_exc: Optional[Exception] = None
     for attempt in range(retries + 1):
@@ -465,9 +466,9 @@ def _wikidata_city_attractions(city_qid: str, limit: int) -> List[str]:
         "GET",
         url,
         params={"format": "json", "query": query},
-        timeout_s=10,
+        timeout_s=6,
         retries=1,
-        backoff_s=1.5,
+        backoff_s=1.0,
     )
     if not data:
         return []
@@ -531,9 +532,9 @@ def _wikidata_nearby_attractions(lat: float, lon: float, radius_km: int, limit: 
         "GET",
         url,
         params={"format": "json", "query": query},
-        timeout_s=10,
+        timeout_s=6,
         retries=1,
-        backoff_s=1.5,
+        backoff_s=1.0,
     )
     if not data:
         return []
@@ -608,9 +609,9 @@ def get_places(lat: float, lon: float, city: str) -> List[str]:
                 "GET",
                 url,
                 params={"format": "json", "query": query},
-                timeout_s=10,
+                timeout_s=6,
                 retries=0,
-                backoff_s=1.5,
+                backoff_s=1.0,
             )
             if data:
                 bindings = (data.get("results") or {}).get("bindings") or []
@@ -707,6 +708,10 @@ def _budget_bucket(budget: object, style: str) -> str:
 
 
 def score_places(places: List[str], style: str = "", budget: object = None) -> List[str]:
+    def _stable_unit(key: str) -> float:
+        h = hashlib.md5(key.encode("utf-8")).hexdigest()
+        return int(h[:8], 16) / 0xFFFFFFFF
+
     style_key = (style or "").strip().lower()
     style_keywords = {
         "cultural": ["museum", "cathedral", "temple", "historic", "palace", "church", "fort"],
@@ -760,19 +765,24 @@ def score_places(places: List[str], style: str = "", budget: object = None) -> L
     ]
 
     scored: List[Tuple[float, str]] = []
-    for place in places:
-        popularity = random.uniform(0.5, 1.0)
+    n = max(len(places), 1)
+    for idx, place in enumerate(places):
+        base_popularity = 1.0 - (idx / max(n - 1, 1)) * 0.5
+        popularity = 0.5 + 0.5 * base_popularity
 
-        if keywords and any(k in place.casefold() for k in keywords):
-            style_match = random.uniform(0.75, 1.0)
+        text_cf = place.casefold()
+        if keywords and any(k in text_cf for k in keywords):
+            style_match = 0.9
         else:
-            style_match = random.uniform(0.5, 1.0)
+            style_match = 0.7
 
-        distance = random.uniform(0.5, 1.0)
+        jitter = (_stable_unit(f"{place}|{style_key}|{bucket}") - 0.5) * 0.08
+        style_match = style_match + jitter
 
-        text = place.casefold()
-        has_expensive = any(k in text for k in expensive_keywords)
-        has_budget_friendly = any(k in text for k in budget_friendly_keywords)
+        distance = 0.8
+
+        has_expensive = any(k in text_cf for k in expensive_keywords)
+        has_budget_friendly = any(k in text_cf for k in budget_friendly_keywords)
 
         if bucket == "low":
             if has_expensive:
@@ -820,42 +830,113 @@ def generate_itinerary(destination, days, budget, style):
     if len(filtered) < need:
         filtered = places
 
+    # Get top places for Day 1 (must-visit)
+    popular_ranked = score_places(places, style="", budget=None)
+    must_visit_day1 = []
+    seen_day1 = set()
+    for p in popular_ranked:
+        k = p.casefold()
+        if k in seen_day1:
+            continue
+        seen_day1.add(k)
+        must_visit_day1.append(p)
+        if len(must_visit_day1) >= per_day:
+            break
+
+    # Get remaining places, ensuring variety
     ranked = score_places(filtered, style=style, budget=budget)
 
+    # Collect ALL unique places (not just enough for remaining days)
     unique_ranked: List[str] = []
-    seen = set()
+    seen = set(seen_day1)
     for p in ranked:
         key = p.casefold()
         if key in seen:
             continue
         seen.add(key)
         unique_ranked.append(p)
-        if len(unique_ranked) >= need:
-            break
 
-    if len(unique_ranked) < need:
-        base = unique_ranked or ranked
-        repeats = (need // max(len(base), 1)) + 1
-        unique_ranked = (base * repeats)[:need]
+    # If we don't have enough unique places, try to get more from alternative sources
+    total_unique_needed = safe_days * per_day
+    if len(unique_ranked) + len(must_visit_day1) < total_unique_needed:
+        # Try getting places from country-level search
+        country_places = get_places(0.0, 0.0, destination)
+        country_places = [p for p in (_clean_attraction_name(x) for x in country_places) if p]
+        country_places = _dedupe_preserve_order(country_places)
+        for p in country_places:
+            key = p.casefold()
+            if key not in seen:
+                seen.add(key)
+                unique_ranked.append(p)
+        # Add generic places if still not enough
+        if len(unique_ranked) + len(must_visit_day1) < total_unique_needed:
+            city_base = (destination or "").split(",")[0].strip() or "City"
+            generic = [
+                f"{city_base} Historic District",
+                f"{city_base} National Museum",
+                f"{city_base} Art Gallery",
+                f"{city_base} Central Market",
+                f"{city_base} Riverfront Walk",
+                f"{city_base} Botanical Gardens",
+                f"{city_base} Opera House",
+                f"{city_base} Cathedral",
+                f"{city_base} Castle",
+                f"{city_base} Ancient Ruins",
+                f"{city_base} Scenic Viewpoint",
+                f"{city_base} Local Market",
+                f"{city_base} Heritage Site",
+                f"{city_base} Cultural Center",
+                f"{city_base} Old Town Square",
+            ]
+            for p in generic:
+                key = p.casefold()
+                if key not in seen:
+                    seen.add(key)
+                    unique_ranked.append(p)
+                    if len(unique_ranked) + len(must_visit_day1) >= total_unique_needed:
+                        break
 
+    # Distribute places across days using round-robin for variety
     itinerary_days = []
-    cursor = 0
-    for d in range(safe_days):
-        activities = unique_ranked[cursor : cursor + per_day]
-        cursor += per_day
+    all_available = must_visit_day1 + unique_ranked
 
+    for d in range(safe_days):
+        if d == 0 and must_visit_day1:
+            # Day 1 gets the must-visit places
+            activities = must_visit_day1[:per_day]
+        else:
+            # Round-robin distribution: pick places at intervals for variety
+            activities = []
+            for i in range(per_day):
+                idx = (d - 1) * per_day + i if d > 0 else i
+                # Use modulo to cycle through all available unique places
+                if idx < len(unique_ranked):
+                    activities.append(unique_ranked[idx])
+                else:
+                    # If we run out, use round-robin from beginning (but offset by day)
+                    cycle_idx = (idx % max(len(unique_ranked), 1))
+                    if unique_ranked and unique_ranked[cycle_idx] not in activities:
+                        activities.append(unique_ranked[cycle_idx])
+
+        # Ensure we have exactly per_day activities, fill with fallbacks if needed
         if len(activities) < per_day:
-            fallback = get_places(0.0, 0.0, destination)
-            fallback = [p for p in (_clean_attraction_name(x) for x in fallback) if p]
-            fallback = _dedupe_preserve_order(fallback)
             needed = per_day - len(activities)
-            activities = activities + (fallback * 2)[:needed]
+            # Create more varied fallback options
+            city_base = (destination or "").split(",")[0].strip() or destination or "City"
+            fallbacks = [
+                f"{city_base} Local Experience {i+1}" for i in range(needed * 2)
+            ]
+            fallback_idx = 0
+            while len(activities) < per_day and fallback_idx < len(fallbacks):
+                if fallbacks[fallback_idx] not in activities:
+                    activities.append(fallbacks[fallback_idx])
+                fallback_idx += 1
 
         itinerary_days.append(
             {
                 "day": d + 1,
                 "title": f"Day {d+1}: Exploring {destination}",
-                "activities": activities,
+                "activities": activities[:per_day],
             }
         )
 

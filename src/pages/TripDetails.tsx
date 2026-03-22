@@ -36,14 +36,14 @@ interface TripDoc extends FirestoreTrip {
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
-const getEmoji = (): string => "📍";
+const getEmoji = (): string => "🧭";
 
 const getCurrencySymbol = (code?: string): string => {
   switch (code) {
     case "INR": return "₹";
     case "GBP": return "£";
     case "USD":
-    default: return "$";
+    default: return "₹";
   }
 };
 

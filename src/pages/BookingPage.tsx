@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { motion } from "framer-motion";
 import { db } from "../services/firebase";
 import { useAuth } from "../context/AuthContext";
@@ -66,50 +66,13 @@ const cardVariants = {
 
 // ─── Country lookup + booking links ─────────────────────────────────
 
-const _COUNTRY_CACHE = new Map<string, string | null>();
-
 const _normalizeCity = (value?: string): string =>
   (value ?? "").split(",")[0]?.trim() ?? "";
-
-const getCountryForCity = async (city?: string): Promise<string | null> => {
-  const key = _normalizeCity(city).toLowerCase();
-  if (!key) return null;
-  if (_COUNTRY_CACHE.has(key)) return _COUNTRY_CACHE.get(key) ?? null;
-
-  const url = new URL("https://nominatim.openstreetmap.org/search");
-  url.searchParams.set("q", key);
-  url.searchParams.set("format", "jsonv2");
-  url.searchParams.set("limit", "1");
-  url.searchParams.set("addressdetails", "1");
-
-  try {
-    const resp = await fetch(url.toString(), {
-      headers: {
-        "Accept": "application/json",
-        "User-Agent": "AI-Travel-Planner/1.0",
-      },
-    });
-
-    if (!resp.ok) {
-      _COUNTRY_CACHE.set(key, null);
-      return null;
-    }
-
-    const data = (await resp.json()) as Array<{ address?: { country_code?: string } }>;
-    const code = (data?.[0]?.address?.country_code ?? "").toUpperCase();
-    const resolved = code || null;
-    _COUNTRY_CACHE.set(key, resolved);
-    return resolved;
-  } catch {
-    _COUNTRY_CACHE.set(key, null);
-    return null;
-  }
-};
 
 const buildFlightLink = (fromCity: string, toCity: string): string => {
   const from = encodeURIComponent(_normalizeCity(fromCity));
   const to = encodeURIComponent(_normalizeCity(toCity));
-  return `https://www.google.com/travel/flights?q=Flights%20from%20${from}%20to%20${to}`;
+  return `https://www.google.com/travel/flights?q=${from}+to+${to}`;
 };
 
 const buildHotelLink = (destination: string): string => {
@@ -122,15 +85,15 @@ const buildRestaurantsLink = (destination: string): string => {
   return `https://www.google.com/maps/search/${q}`;
 };
 
-const buildGroundTransportLink = (mode: string, fromCity: string, toCity: string): string => {
-  const q = encodeURIComponent(`${mode} from ${fromCity} to ${toCity}`);
+const buildExperienceLink = (experienceName: string, destination: string): string => {
+  const q = encodeURIComponent(`${experienceName} ${destination}`);
   return `https://www.google.com/maps/search/${q}`;
 };
 
 // ─── Mock AI generator (replace with real API call) ─────────────────
 
 const generateBookingSuggestions = async (
-  seed: string,
+  _seed: string,
   destination: string,
   budget: number,
   style: string,
@@ -139,211 +102,107 @@ const generateBookingSuggestions = async (
   // Simulate AI delay
   await new Promise((resolve) => setTimeout(resolve, 2000));
 
-  const hashString = (s: string): number => {
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i += 1) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-  };
-
-  const mulberry32 = (a: number) => {
-    return () => {
-      let t = (a += 0x6d2b79f5);
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  };
-
-  const seedStr = `${seed}|${destination}|${style}|${budget}|${days}`;
-  const rng = mulberry32(hashString(seedStr));
-  const rInt = (min: number, max: number): number =>
-    Math.floor(rng() * (max - min + 1)) + min;
-  const pick = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length)];
-
   const destinationBase = destination.split(",")[0]?.trim() || destination;
-  const dailyBudget = Math.max(1, Math.round(budget / Math.max(days, 1)));
+  const totalDays = Math.max(1, Math.round(days));
+  const dailyBudget = Math.max(1, Math.round(budget / totalDays));
 
-  const isLuxury = style === "Luxury";
-  const isBudget = style === "Budget";
-  const isAdventure = style === "Adventure";
+  const travelStyle = (style || "").toLowerCase();
+  const isLuxury = travelStyle.includes("lux");
+  const isBudget = travelStyle.includes("budget");
+  const isAdventure = travelStyle.includes("advent");
 
-  const hotelAdjectives = isLuxury
-    ? ["Grand", "Regal", "Imperial", "Signature", "Elite"]
-    : isBudget
-      ? ["Cozy", "Simple", "Budget", "City", "Comfy"]
-      : ["Modern", "Central", "Classic", "Urban", "Riverside"];
+  const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
+  const formatRange = (lo: number, hi: number, suffix: string): string =>
+    `₹${Math.round(lo).toLocaleString()}–₹${Math.round(hi).toLocaleString()}${suffix} (est.)`;
 
-  const hotelTypes = isLuxury
-    ? ["Resort & Spa", "Skyline Hotel", "Palace Hotel", "Boutique Suites"]
-    : isBudget
-      ? ["Hostel", "Inn", "Guesthouse", "Budget Hotel"]
-      : ["Boutique Hotel", "Business Hotel", "Apartments", "Heritage Stay"];
+  const hotelTiers = [
+    { tier: isLuxury ? "Luxury" : "Mid-range", lo: 0.55, hi: 0.9 },
+    { tier: "Mid-range", lo: 0.35, hi: 0.6 },
+    { tier: isBudget ? "Budget" : "Budget", lo: 0.18, hi: 0.35 },
+  ] as const;
 
-  const cuisines = [
-    "Local / Traditional",
-    "Street Food",
-    "Seafood",
-    "BBQ & Grill",
-    "Sushi",
-    "Italian",
-    "Indian",
-    "Thai",
-    "Mexican",
-    "Mediterranean",
-    "Café / Brunch",
-    "Vegan / Healthy",
-  ];
+  const hotels: HotelSuggestion[] = hotelTiers.map((t, idx) => {
+    const baseNames =
+      t.tier === "Luxury"
+        ? ["Grand", "Signature", "Imperial", "Elite"]
+        : t.tier === "Mid-range"
+          ? ["Central", "Modern", "Comfort", "City"]
+          : ["Cozy", "Budget", "Simple", "Comfy"];
+    const propertyTypes =
+      t.tier === "Luxury"
+        ? ["Resort & Spa", "Boutique Suites", "Skyline Hotel"]
+        : t.tier === "Mid-range"
+          ? ["Boutique Hotel", "Business Hotel", "Heritage Stay"]
+          : ["Inn", "Guesthouse", "Hostel"];
 
-  const restaurantFormats = [
-    (city: string) => `${city} Local Kitchen`,
-    (city: string) => `Café ${city}`,
-    (city: string) => `The ${city} Grill`,
-    (_city: string) => `${pick(["Old Town", "Riverside", "Garden", "Harbor", "Uptown", "Downtown"])} Bites`,
-    (city: string) => `${pick(["Spice", "Umami", "Basil", "Saffron", "Olive", "Lemon"])} House ${city}`,
-  ];
+    const name = `${baseNames[idx % baseNames.length]} ${destinationBase} ${propertyTypes[idx % propertyTypes.length]}`;
+    const range = formatRange(dailyBudget * t.lo, dailyBudget * t.hi, "/night");
+    const description =
+      t.tier === "Luxury"
+        ? "Top-rated comfort with premium amenities—great if you want a special stay."
+        : t.tier === "Mid-range"
+          ? "Balanced pick with strong reviews and convenient location."
+          : "Budget-friendly stay that keeps you close to the action."
+    return { name, priceRange: `${t.tier} • ${range}`, description };
+  });
 
-  const expAdventure = [
-    "Guided Hiking Day",
-    "Cycling Trail Tour",
-    "Kayaking Experience",
-    "Scenic Day Trip",
-    "Sunrise Viewpoint Trek",
-  ];
-  const expLuxury = [
-    "Private City Tour",
-    "Fine Dining Tasting",
-    "Sunset Cruise",
-    "Rooftop Experience",
-    "Spa & Wellness Day",
-  ];
-  const expDefault = [
-    "Walking Tour",
-    "Museum Pass",
-    "Local Cooking Class",
-    "Neighborhood Food Walk",
-    "Cultural Show",
-  ];
-
-  const expBase = isAdventure ? expAdventure : isLuxury ? expLuxury : expDefault;
-
-  const mkPriceRange = (low: number, high: number, suffix: string): string => {
-    const a = Math.max(1, Math.round(low));
-    const b = Math.max(a + 1, Math.round(high));
-    return `$${a.toLocaleString()}–$${b.toLocaleString()}${suffix}`;
-  };
-
-  const hotelBands = isLuxury
-    ? { lo: 0.35, hi: 0.7 }
-    : isBudget
-      ? { lo: 0.06, hi: 0.18 }
-      : { lo: 0.18, hi: 0.4 };
-
-  const mealBands = isLuxury
-    ? { lo: 0.12, hi: 0.28 }
-    : isBudget
-      ? { lo: 0.02, hi: 0.07 }
-      : { lo: 0.05, hi: 0.12 };
-
-  const stay1 = pick(["Central", "Downtown", "Riverside", "Parkside", "Old Town", "Harbor"]);
-  const stay2 = pick(["Heights", "Plaza", "Gardens", "Suites", "Residences", "Court"]);
-
-  const hotels: HotelSuggestion[] = [
-    {
-      name: `${pick(hotelAdjectives)} ${destinationBase} ${pick(hotelTypes)}`,
-      priceRange: mkPriceRange(
-        dailyBudget * hotelBands.lo * (1 + rng() * 0.2),
-        dailyBudget * hotelBands.hi * (1 + rng() * 0.25),
-        "/night"
-      ),
-      description: isLuxury
-        ? "Premium stay with top amenities and a great location."
-        : isBudget
-          ? "Good value stay with convenient access to the city."
-          : "Comfortable stay with solid reviews and easy transit access.",
-    },
-    {
-      name: `${destinationBase} ${stay1} ${stay2}`,
-      priceRange: mkPriceRange(
-        dailyBudget * (hotelBands.lo * 0.8) * (1 + rng() * 0.2),
-        dailyBudget * (hotelBands.hi * 0.85) * (1 + rng() * 0.25),
-        "/night"
-      ),
-      description: isLuxury
-        ? "Designer rooms, excellent service, and curated experiences."
-        : isBudget
-          ? "Simple, clean rooms—ideal if you're out exploring all day."
-          : "Modern rooms with practical amenities and a central vibe.",
-    },
-    {
-      name: pick([
-        `${destinationBase} Serviced Apartments`,
-        `${destinationBase} Loft Stay`,
-        `${destinationBase} Guesthouse`,
-        `${destinationBase} City Apartments`,
-      ]),
-      priceRange: mkPriceRange(
-        dailyBudget * (hotelBands.lo * 0.7) * (1 + rng() * 0.2),
-        dailyBudget * (hotelBands.hi * 0.75) * (1 + rng() * 0.25),
-        "/night"
-      ),
-      description: "Flexible stay option with extra space—great for multi-day trips.",
-    },
-  ];
-
-  const restaurants: RestaurantSuggestion[] = Array.from({ length: 3 }, () => {
-    const cuisine = pick(cuisines);
-    const name = pick(restaurantFormats)(destinationBase);
+  const cuisines = ["Local Cuisine", "Indian", "Italian", "Thai", "Seafood", "Café / Brunch"];
+  const restaurants: RestaurantSuggestion[] = cuisines.slice(0, 3).map((cuisine, idx) => {
+    const prefix = idx === 0 ? destinationBase : idx === 1 ? "Old Town" : "Riverside";
+    const name = `${prefix} ${cuisine.includes("Café") ? "Café" : "Kitchen"}`;
+    const mealLo = isLuxury ? dailyBudget * 0.08 : isBudget ? dailyBudget * 0.03 : dailyBudget * 0.05;
+    const mealHi = isLuxury ? dailyBudget * 0.16 : isBudget ? dailyBudget * 0.08 : dailyBudget * 0.12;
     return {
       name,
       cuisine,
-      priceRange: mkPriceRange(
-        dailyBudget * mealBands.lo * (1 + rng() * 0.25),
-        dailyBudget * mealBands.hi * (1 + rng() * 0.35),
-        "/meal"
-      ),
+      priceRange: formatRange(mealLo, mealHi, "/meal"),
     };
   });
 
-  const experiences: ExperienceSuggestion[] = Array.from({ length: 3 }, () => {
-    const base = pick(expBase);
-    const name = base.includes(destinationBase) ? base : `${destinationBase} ${base}`;
-    const lo = isLuxury ? 0.12 : isAdventure ? 0.09 : 0.05;
-    const hi = isLuxury ? 0.28 : isAdventure ? 0.2 : 0.12;
-    const est = mkPriceRange(
-      dailyBudget * lo * (1 + rng() * 0.25),
-      dailyBudget * hi * (1 + rng() * 0.35),
-      ""
-    );
-    const description = isAdventure
-      ? "Active experience with local guides and scenic routes."
-      : isLuxury
-        ? "A curated premium experience—ideal for a special day."
-        : "A popular local pick to help you experience the city like a local.";
-    return { name, description, estimatedCost: est };
-  });
+  const flightBands = isLuxury
+    ? { lo: 0.22, hi: 0.42 }
+    : isBudget
+      ? { lo: 0.12, hi: 0.28 }
+      : { lo: 0.16, hi: 0.34 };
+
+  const flightLo = clamp(budget * flightBands.lo, 2000, budget);
+  const flightHi = clamp(budget * flightBands.hi, flightLo + 500, budget * 1.2);
 
   const travelOptions: TravelOption[] = [
     {
-      mode: "Flight",
-      estimatedCost: mkPriceRange(budget * 0.18 * (1 + rng() * 0.15), budget * 0.38 * (1 + rng() * 0.2), ""),
-      notes: `Compare direct vs connecting flights to ${destinationBase}. Flexible dates can reduce costs.`,
+      mode: "Flight (Cheapest)",
+      estimatedCost: formatRange(flightLo * 0.85, flightLo, ""),
+      notes: "Best if you want to minimize costs. Consider flexible dates and one-stop flights.",
     },
     {
-      mode: "Train",
-      estimatedCost: mkPriceRange(budget * 0.04 * (1 + rng() * 0.2), budget * 0.16 * (1 + rng() * 0.2), ""),
-      notes: "Great for same-country routes. Consider booking peak slots early.",
+      mode: "Flight (Fastest)",
+      estimatedCost: formatRange(flightHi * 0.85, flightHi, ""),
+      notes: "Best if time matters—prioritizes fewer stops and shorter total duration.",
     },
     {
-      mode: isAdventure ? "Rental Car" : "Bus / Shuttle",
-      estimatedCost: isAdventure
-        ? `$${rInt(Math.round(dailyBudget * 0.08), Math.round(dailyBudget * 0.18)).toLocaleString()}/day`
-        : mkPriceRange(budget * 0.03 * (1 + rng() * 0.2), budget * 0.1 * (1 + rng() * 0.2), ""),
-      notes: isAdventure
-        ? "Best if you want flexibility and day trips outside the city."
-        : "Budget-friendly option—check operators and departure terminals.",
+      mode: "Flight (Best Value)",
+      estimatedCost: formatRange((flightLo + flightHi) * 0.45, (flightLo + flightHi) * 0.55, ""),
+      notes: "Balanced option with good timings and fair pricing—recommended for most travelers.",
+    },
+  ];
+
+  const experiences: ExperienceSuggestion[] = [
+    {
+      name: `${destinationBase} Highlights Walk`,
+      description: "A high-signal route covering the city's most iconic spots.",
+      estimatedCost: "Free / Tickets may apply",
+    },
+    {
+      name: isAdventure ? `${destinationBase} Scenic Day Trip` : `${destinationBase} Museum & Culture Pass`,
+      description: isAdventure
+        ? "Ideal if you like nature + viewpoints with minimal planning friction."
+        : "Great for history and art—easy to fit into any itinerary.",
+      estimatedCost: "Varies",
+    },
+    {
+      name: `${destinationBase} Food Experience`,
+      description: "Local flavors chosen to match your style and pace.",
+      estimatedCost: "Varies",
     },
   ];
 
@@ -366,10 +225,8 @@ const BookingPage = () => {
   const [suggestions, setSuggestions] = useState<BookingSuggestions | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sameCountry, setSameCountry] = useState<boolean | null>(null);
+  const [_sameCountry, _setSameCountry] = useState<boolean | null>(null);
 
   // ── Fetch trip & generate suggestions ─────────────────────────────
 
@@ -402,26 +259,9 @@ const BookingPage = () => {
         setTrip(tripDoc);
         setLoading(false);
 
-        const src = tripDoc.startLocation;
-        const dest = tripDoc.destination;
-        if (src && dest) {
-          const [srcCountry, destCountry] = await Promise.all([
-            getCountryForCity(src),
-            getCountryForCity(dest),
-          ]);
-          if (srcCountry && destCountry) {
-            setSameCountry(srcCountry === destCountry);
-          } else {
-            setSameCountry(null);
-          }
-        } else {
-          setSameCountry(null);
-        }
-
         // If suggestions were previously saved, use them
         if (data.bookingSuggestions) {
           setSuggestions(data.bookingSuggestions);
-          setSaved(true);
           return;
         }
 
@@ -445,26 +285,6 @@ const BookingPage = () => {
 
     loadTrip();
   }, [tripId, currentUser]);
-
-  // ── Save suggestions to Firestore ─────────────────────────────────
-
-  const handleSaveSuggestions = async () => {
-    if (!tripId || !suggestions) return;
-
-    setSaving(true);
-    setError(null);
-
-    try {
-      await updateDoc(doc(db, "trips", tripId), {
-        bookingSuggestions: suggestions,
-      });
-      setSaved(true);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to save recommendations.");
-    } finally {
-      setSaving(false);
-    }
-  };
 
   // ── Loading state ─────────────────────────────────────────────────
 
@@ -499,10 +319,55 @@ const BookingPage = () => {
   const sourceCity = trip.startLocation || "";
   const destinationCity = trip.destination;
 
-  const allowedTravelModes = (() => {
-    if (sameCountry === true) return new Set(["Flight", "Train", "Bus", "Bus / Shuttle"]);
-    return new Set(["Flight"]);
+  const uniqueAttractions = (() => {
+    const raw = trip.itinerary?.days?.flatMap((d) => d.activities || []) || [];
+    const cleaned = raw
+      .map((s) => (s || "").trim())
+      .filter(Boolean)
+      .map((s) => s.replace(/^[-•\d.)\s]+/, "").trim());
+
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of cleaned) {
+      const key = item.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(item);
+      if (result.length >= 6) break;
+    }
+    return result;
   })();
+
+  const matchScore = (kind: "hotel" | "flight" | "restaurant" | "experience", tierHint?: string): number => {
+    const base = kind === "flight" ? 82 : kind === "hotel" ? 84 : kind === "restaurant" ? 80 : 83;
+    const style = (trip.style || "").toLowerCase();
+    const tier = (tierHint || "").toLowerCase();
+    const styleBoost =
+      (style.includes("lux") && tier.includes("lux")) ||
+      (style.includes("budget") && tier.includes("budget")) ||
+      (style.includes("advent") && kind === "experience")
+        ? 8
+        : 0;
+    const seed = (trip.id || "").length + (trip.destination || "").length + (trip.days || 0);
+    const jitter = (seed % 7) - 3;
+    return Math.max(70, Math.min(95, base + styleBoost + jitter));
+  };
+
+  const whyRecommended = (kind: "hotel" | "flight" | "restaurant" | "experience", extra?: string): string => {
+    const style = (trip.style || "").toLowerCase();
+    if (kind === "hotel") {
+      if (style.includes("lux")) return "Matches your travel style with higher comfort and strong reviews.";
+      if (style.includes("budget")) return "Optimized for value so you can spend more on experiences.";
+      return "Balanced pick with location + reviews in mind.";
+    }
+    if (kind === "flight") {
+      return extra || "Chosen to balance price and timing based on your trip budget.";
+    }
+    if (kind === "restaurant") {
+      return "Popular dining style for the destination—easy to fit into your itinerary.";
+    }
+    return "Selected from the top places already present in your trip itinerary.";
+  };
 
   // ── Render ────────────────────────────────────────────────────────
 
@@ -546,7 +411,7 @@ const BookingPage = () => {
               Time to Book Your Adventure!
             </h1>
             <p className="text-gray-500">
-              Handpicked recommendations tailored just for you
+              Recommendations tailored based on your preferences
             </p>
           </div>
 
@@ -595,10 +460,18 @@ const BookingPage = () => {
                           <span className="text-lg">🏠</span>
                           <h3 className="font-semibold text-gray-800">{h.name}</h3>
                         </div>
-                        <span className="inline-block text-sm bg-green-100 text-green-700 px-2 py-1 rounded-full mb-2">
-                          Est. {h.priceRange}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                          <span className="inline-block text-sm bg-green-100 text-green-700 px-2 py-1 rounded-full">
+                            {h.priceRange}
+                          </span>
+                          <span className="inline-block text-sm bg-slate-100 text-slate-700 px-2 py-1 rounded-full">
+                            Match Score: {matchScore("hotel", h.priceRange)}%
+                          </span>
+                        </div>
                         <p className="text-sm text-gray-500">{h.description}</p>
+                        <p className="mt-2 text-xs text-gray-500">
+                          Why this is recommended: {whyRecommended("hotel", h.priceRange)}
+                        </p>
                         <a
                           href={buildHotelLink(destinationCity)}
                           target="_blank"
@@ -614,10 +487,9 @@ const BookingPage = () => {
 
                 {/* Travel Options */}
                 <motion.div variants={cardVariants} className="rounded-xl bg-blue-50 p-6 shadow-md hover:shadow-lg transition">
-                  <h2 className="text-xl font-semibold text-gray-800 mb-4">✈️ Travel Options</h2>
+                  <h2 className="text-xl font-semibold text-gray-800 mb-4">✈️ Flight Options</h2>
                   <div className="space-y-4">
                     {suggestions.travelOptions
-                      .filter((t) => allowedTravelModes.has(t.mode))
                       .map((t: TravelOption, i: number) => (
                       <motion.div
                         key={i}
@@ -625,19 +497,23 @@ const BookingPage = () => {
                         className="rounded-lg bg-white p-4 shadow-sm hover:scale-105 hover:shadow-md transition-all duration-300"
                       >
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="text-lg">{t.mode === "Flight" ? "🛫" : t.mode === "Train" ? "🚆" : "🚗"}</span>
+                          <span className="text-lg">🛫</span>
                           <h3 className="font-semibold text-gray-800">{t.mode}</h3>
                         </div>
-                        <span className="inline-block text-sm bg-green-100 text-green-700 px-2 py-1 rounded-full mb-2">
-                          Est. {t.estimatedCost}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                          <span className="inline-block text-sm bg-green-100 text-green-700 px-2 py-1 rounded-full">
+                            {t.estimatedCost}
+                          </span>
+                          <span className="inline-block text-sm bg-slate-100 text-slate-700 px-2 py-1 rounded-full">
+                            Match Score: {matchScore("flight", t.mode)}%
+                          </span>
+                        </div>
                         <p className="text-sm text-gray-500">{t.notes}</p>
+                        <p className="mt-2 text-xs text-gray-500">
+                          Why this is recommended: {whyRecommended("flight", t.mode.includes("Cheapest") ? "Best for saving money while still getting you there." : t.mode.includes("Fastest") ? "Best for minimizing total travel time." : "Best balance of price and convenience.")}
+                        </p>
                         <a
-                          href={
-                            t.mode === "Flight"
-                              ? buildFlightLink(sourceCity || destinationCity, destinationCity)
-                              : buildGroundTransportLink(t.mode, sourceCity || destinationCity, destinationCity)
-                          }
+                          href={buildFlightLink(sourceCity || destinationCity, destinationCity)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="mt-3 block w-full rounded-lg bg-blue-900 py-2 text-center text-sm font-semibold text-white shadow-md hover:bg-blue-800 transition"
@@ -668,9 +544,21 @@ const BookingPage = () => {
                             {r.cuisine}
                           </span>
                           <span className="inline-block text-sm bg-green-100 text-green-700 px-2 py-1 rounded-full">
-                            Est. {r.priceRange}
+                            {r.priceRange}
+                          </span>
+                          <span className="inline-block text-sm bg-slate-100 text-slate-700 px-2 py-1 rounded-full">
+                            Match Score: {matchScore("restaurant", r.cuisine)}%
+                          </span>
+                          <span className="inline-block text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded-full">
+                            Popular
+                          </span>
+                          <span className="inline-block text-xs bg-emerald-100 text-emerald-700 px-2 py-1 rounded-full">
+                            {trip.style?.toLowerCase().includes("budget") ? "Budget Friendly" : "Local Cuisine"}
                           </span>
                         </div>
+                        <p className="mt-2 text-xs text-gray-500">
+                          Why this is recommended: {whyRecommended("restaurant", r.cuisine)}
+                        </p>
                         <a
                           href={buildRestaurantsLink(destinationCity)}
                           target="_blank"
@@ -686,9 +574,16 @@ const BookingPage = () => {
 
                 {/* Experiences */}
                 <motion.div variants={cardVariants} className="rounded-xl bg-blue-50 p-6 shadow-md hover:shadow-lg transition">
-                  <h2 className="text-xl font-semibold text-gray-800 mb-4">🎟️ Must-Try Experiences</h2>
+                  <h2 className="text-xl font-semibold text-gray-800 mb-4">🎟️ Top Experiences Based on Your Trip</h2>
                   <div className="space-y-4">
-                    {suggestions.experiences.map((e: ExperienceSuggestion, i: number) => (
+                    {(uniqueAttractions.length > 0
+                      ? uniqueAttractions.map((name) => ({
+                          name,
+                          description: "Selected from your itinerary attractions for a more realistic experience list.",
+                          estimatedCost: "Varies",
+                        }))
+                      : suggestions.experiences
+                    ).map((e: ExperienceSuggestion, i: number) => (
                       <motion.div
                         key={i}
                         variants={cardVariants}
@@ -698,10 +593,27 @@ const BookingPage = () => {
                           <span className="text-lg">🎯</span>
                           <h3 className="font-semibold text-gray-800">{e.name}</h3>
                         </div>
-                        <span className="inline-block text-sm bg-green-100 text-green-700 px-2 py-1 rounded-full mb-2">
-                          Est. {e.estimatedCost}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                          <span className="inline-block text-sm bg-green-100 text-green-700 px-2 py-1 rounded-full">
+                            {e.estimatedCost}
+                          </span>
+                          <span className="inline-block text-sm bg-slate-100 text-slate-700 px-2 py-1 rounded-full">
+                            Match Score: {matchScore("experience", trip.style)}%
+                          </span>
+                        </div>
                         <p className="text-sm text-gray-500">{e.description}</p>
+                        <p className="mt-2 text-xs text-gray-500">
+                          Why this is recommended: {whyRecommended("experience")}
+                        </p>
+
+                        <a
+                          href={buildExperienceLink(e.name, destinationCity)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-3 block w-full rounded-lg bg-blue-900 py-2 text-center text-sm font-semibold text-white shadow-md hover:bg-blue-800 transition"
+                        >
+                          View on Maps
+                        </a>
                       </motion.div>
                     ))}
                   </div>
@@ -711,41 +623,6 @@ const BookingPage = () => {
 
               {/* ── Divider ────────────────────────────────────── */}
               <div className="my-8 h-px bg-gradient-to-r from-transparent via-gray-300 to-transparent" />
-
-              {/* ── Save Button ─────────────────────────────────── */}
-              <div className="text-center">
-                {saved ? (
-                  <motion.p
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    className="text-lg font-semibold text-green-600"
-                  >
-                    ✅ Recommendations saved to your trip!
-                  </motion.p>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleSaveSuggestions}
-                    disabled={saving}
-                    className="w-full rounded-xl bg-blue-900 py-3 text-lg font-semibold text-white shadow-md hover:bg-blue-800 hover:scale-105 hover:shadow-lg transition-all disabled:opacity-50 disabled:hover:scale-100"
-                  >
-                    {saving ? (
-                      <span className="flex items-center justify-center gap-2">
-                        <motion.span
-                          animate={{ rotate: 360 }}
-                          transition={{ repeat: Infinity, duration: 1, ease: "linear" }}
-                          className="inline-block"
-                        >
-                          💾
-                        </motion.span>
-                        Saving...
-                      </span>
-                    ) : (
-                      "💾 Save These Recommendations"
-                    )}
-                  </button>
-                )}
-              </div>
             </motion.div>
           )}
 

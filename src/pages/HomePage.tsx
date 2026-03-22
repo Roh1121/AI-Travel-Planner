@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../services/firebase";
@@ -34,9 +34,9 @@ const FEATURES = [
     desc: "Real-time weather forecasts and traffic insights so you're always prepared.",
   },
   {
-    icon: "🍽️",
-    title: "Smart Booking Suggestions",
-    desc: "Curated hotels, restaurants, and experiences hand-picked for your style and budget.",
+    icon: "💬",
+    title: "AI Travel Assistant",
+    desc: "Chat with our Gemini-powered assistant for instant travel tips, destination guides, and recommendations.",
   },
 ];
 
@@ -50,12 +50,12 @@ const DESTINATIONS = [
 ];
 
 const REVIEWS = [
-  { name: "Sarah M.", text: "Planned my entire Bali trip in under 5 minutes. The AI nailed every detail!" },
-  { name: "James R.", text: "Weather insights saved us from a rainy day in Paris — rerouted to museums instead." },
-  { name: "Priya K.", text: "The booking suggestions were spot-on. Best restaurants I've ever tried in Tokyo." },
-  { name: "David L.", text: "My wife and I used it for our anniversary trip to Switzerland. Absolutely magical." },
-  { name: "Aisha T.", text: "So much better than planning manually. The itinerary felt like a local made it." },
-  { name: "Marco P.", text: "Used it for a group trip to Dubai. Everyone was impressed by how smooth it went." },
+  { name: "Nagendra Krishna Sai", text: "Planned my entire Bali trip in under 5 minutes. The AI nailed every detail!" },
+  { name: "Sushanth Kotamarti", text: "Weather insights saved us from a rainy day in Paris — rerouted to museums instead." },
+  { name: "Rohan Kolachala", text: "The booking suggestions were spot-on. Best restaurants I've ever tried in Tokyo." },
+  { name: "Elon Musk", text: "My wife and I used it for our anniversary trip to Switzerland. Absolutely magical." },
+  { name: "Stephen Mame", text: "So much better than planning manually. The itinerary felt like a local made it." },
+  { name: "G Gale Bob", text: "Used it for a group trip to Dubai. Everyone was impressed by how smooth it went." },
 ];
 
 // ─── Animation helpers ──────────────────────────────────────────────
@@ -79,6 +79,7 @@ const staggerItem = {
 
 const HomePage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -134,14 +135,6 @@ const HomePage = () => {
           AI Travel Planner
         </div>
 
-        <div className="hidden md:block">
-          <input
-            type="text"
-            placeholder="Search destinations..."
-            className="w-[400px] rounded-full bg-gray-100 px-6 py-2 text-sm text-gray-700 placeholder-gray-400 outline-none focus:ring-2 focus:ring-blue-200 transition"
-          />
-        </div>
-
         <div className="flex items-center gap-3">
           {isLoggedIn ? (
             <>
@@ -187,52 +180,95 @@ const HomePage = () => {
       {/* ══════════════════════════════════════════════════════════ */}
       {/* HERO                                                      */}
       {/* ══════════════════════════════════════════════════════════ */}
-      <section className="relative flex flex-col items-center overflow-hidden bg-gradient-to-b from-yellow-100 to-white px-6">
-        <div className="pointer-events-none absolute inset-0 bg-[url('https://upload.wikimedia.org/wikipedia/commons/thumb/e/ec/World_map_blank_without_borders.svg/1280px-World_map_blank_without_borders.svg.png')] bg-center bg-no-repeat bg-contain opacity-[0.04]" />
+      <section className="relative flex flex-col items-center justify-center min-h-screen overflow-hidden">
+        {/* Background Image */}
+        <div 
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{ 
+            backgroundImage: "url('https://images.unsplash.com/photo-1540541338287-41700207dee6?w=1920&q=80')",
+          }}
+        />
+        {/* Overlay */}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/30 to-black/60" />
 
-        <div className="relative z-10 max-w-3xl flex flex-col items-center text-center pt-24 pb-12">
+        <div className="relative z-10 max-w-4xl flex flex-col items-center text-center px-6 py-20">
           {isLoggedIn ? (
             <>
-              <h1 className="text-5xl font-bold leading-tight text-gray-800 md:text-6xl">
-                Hi {profile?.name || "Explorer"} 👋
-              </h1>
-              <p className="mt-4 max-w-xl text-lg text-gray-600">
-                Where are we going next?
-              </p>
+              <motion.div
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.8 }}
+              >
+                <h1 className="text-5xl md:text-7xl font-bold leading-tight text-white mb-4">
+                  Welcome back, {profile?.name || "Explorer"}! 👋
+                </h1>
+                <p className="mt-4 max-w-xl text-xl text-white/90 mx-auto">
+                  Where are we going next?
+                </p>
+              </motion.div>
             </>
           ) : (
             <>
-              <h1 className="text-5xl font-bold leading-tight text-gray-800 md:text-6xl">
-                Your Next Journey, Optimized
-              </h1>
-              <p className="mt-4 max-w-xl text-lg text-gray-600">
-                Build a personalized itinerary with AI-powered recommendations for
-                flights, hotels, restaurants, and experiences — in seconds.
-              </p>
+              <motion.div
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.8 }}
+              >
+                <h1 className="text-5xl md:text-7xl font-bold leading-tight text-white mb-4">
+                  Discover Your Next
+                  <span className="block text-yellow-300">Adventure</span>
+                </h1>
+                <p className="mt-4 max-w-2xl text-xl text-white/90 mx-auto">
+                  Build personalized itineraries with AI-powered recommendations in seconds
+                </p>
+              </motion.div>
             </>
           )}
-          <button
+          
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
             onClick={() => navigate("/create-trip")}
-            className="mt-8 rounded-xl bg-blue-900 px-8 py-3 text-lg font-semibold text-white shadow-lg hover:bg-blue-800 hover:shadow-xl transition-all"
+            className="mt-10 rounded-full bg-yellow-400 text-blue-900 px-10 py-4 text-lg font-bold shadow-xl hover:bg-yellow-300 hover:shadow-2xl transition-all"
           >
-            Plan &amp; Book My Trip with AI
-          </button>
+            Plan Your Journey 🚀
+          </motion.button>
+
+          {/* Stats */}
+          <motion.div 
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.5, duration: 0.8 }}
+            className="flex gap-12 mt-16 text-white"
+          >
+            <div className="text-center">
+              <p className="text-3xl font-bold">150+</p>
+              <p className="text-sm text-white/80">Destinations</p>
+            </div>
+            <div className="text-center">
+              <p className="text-3xl font-bold">50K+</p>
+              <p className="text-sm text-white/80">Happy Travelers</p>
+            </div>
+            <div className="text-center">
+              <p className="text-3xl font-bold">4.8★</p>
+              <p className="text-sm text-white/80">Rating</p>
+            </div>
+          </motion.div>
         </div>
 
-        <img
-          src={landmarksImage}
-          alt="World landmarks collage"
-          className="relative z-0 w-full max-h-[280px] object-contain object-bottom pointer-events-none select-none"
-        />
+        {/* Scroll indicator */}
+        <motion.div 
+          animate={{ y: [0, 10, 0] }}
+          transition={{ duration: 2, repeat: Infinity }}
+          className="absolute bottom-8 text-white/80 text-sm flex flex-col items-center gap-2"
+        >
+          <span>Scroll to explore</span>
+          <span className="text-2xl">↓</span>
+        </motion.div>
       </section>
 
       {/* ── Trust Strip ────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center justify-center gap-12 bg-blue-900 px-6 py-4 text-sm font-medium text-white">
-        <span>4.8+ Rated</span>
-        <span>All Taxes &amp; Fees Included</span>
-        <span>24/7 Support</span>
-        <span>Secure Payments</span>
-      </div>
+      {/* Blue strip removed */}
 
       {/* ══════════════════════════════════════════════════════════ */}
       {/* SECTION A — FEATURES                                      */}
@@ -242,7 +278,7 @@ const HomePage = () => {
         initial="hidden"
         whileInView="visible"
         viewport={{ once: true, amount: 0.2 }}
-        className="mx-auto max-w-6xl px-6 py-16"
+        className="mx-auto max-w-6xl px-6 py-24"
       >
         <h2 className="text-3xl font-bold text-center text-gray-800 mb-12">
           ✨ Why Choose Our AI Travel Planner?
@@ -344,41 +380,85 @@ const HomePage = () => {
       {/* ══════════════════════════════════════════════════════════ */}
       {/* SECTION D — FOOTER                                        */}
       {/* ══════════════════════════════════════════════════════════ */}
-      <footer className="bg-white border-t mt-20 py-10">
-        <div className="mx-auto max-w-6xl px-6 grid gap-10 md:grid-cols-3">
-          {/* Column 1 — Brand */}
-          <div>
-            <h3 className="text-lg font-bold text-blue-900 mb-3">AI Travel Planner</h3>
-            <p className="text-sm text-gray-500 leading-relaxed">
-              Your intelligent companion for seamless travel planning. Powered by AI, designed for explorers.
-            </p>
-          </div>
+      <footer className="bg-slate-900 text-white">
+        {/* Main Footer */}
+        <div className="mx-auto max-w-7xl px-6 py-16">
+          <div className="grid gap-12 md:grid-cols-4">
+            {/* Column 1 — Brand */}
+            <div className="md:col-span-1">
+              <div className="flex items-center gap-2 mb-4">
+                <div className="w-10 h-10 bg-blue-500 rounded-lg flex items-center justify-center">
+                  <span className="text-xl">✈️</span>
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold">AI Travel Planner</h3>
+                </div>
+              </div>
+              <p className="text-sm text-slate-400 leading-relaxed mb-6">
+                Your intelligent companion for seamless travel planning. Crafting extraordinary journeys with AI-powered personalization.
+              </p>
+            </div>
 
-          {/* Column 2 — Quick Links */}
-          <div>
-            <h4 className="text-sm font-bold text-gray-800 uppercase tracking-wide mb-3">Quick Links</h4>
-            <ul className="space-y-2 text-sm text-gray-500">
-              <li><button onClick={() => navigate("/")} className="hover:text-blue-900 transition">Home</button></li>
-              <li><button onClick={() => navigate("/dashboard")} className="hover:text-blue-900 transition">Dashboard</button></li>
-              <li><button onClick={() => navigate("/create-trip")} className="hover:text-blue-900 transition">Create Trip</button></li>
-              <li><button onClick={() => navigate("/login")} className="hover:text-blue-900 transition">Login</button></li>
-            </ul>
-          </div>
+            {/* Column 2 — Quick Links */}
+            <div>
+              <h4 className="text-sm font-bold uppercase tracking-wider mb-4">Quick Links</h4>
+              <ul className="space-y-3 text-sm text-slate-400">
+                <li><button onClick={() => navigate("/")} className="hover:text-white transition">Home</button></li>
+                <li><button onClick={() => navigate("/dashboard")} className="hover:text-white transition">Dashboard</button></li>
+                <li><button onClick={() => navigate("/create-trip")} className="hover:text-white transition">Create Trip</button></li>
+                <li><button onClick={() => navigate("/trip-preview")} className="hover:text-white transition">Trip Preview</button></li>
+              </ul>
+            </div>
 
-          {/* Column 3 — Contact */}
-          <div>
-            <h4 className="text-sm font-bold text-gray-800 uppercase tracking-wide mb-3">Contact</h4>
-            <ul className="space-y-2 text-sm text-gray-500">
-              <li>✉️ support@aitravelplanner.com</li>
-              <li>📞 +1 (555) 123-4567</li>
-              <li>📸 @aitravelplanner</li>
-              <li>🐦 @aitravelplan</li>
-            </ul>
+            {/* Column 3 — Support */}
+            <div>
+              <h4 className="text-sm font-bold uppercase tracking-wider mb-4">Support</h4>
+              <ul className="space-y-3 text-sm text-slate-400">
+                <li><a href="#" className="hover:text-white transition">Help Center</a></li>
+                <li><a href="#" className="hover:text-white transition">Travel Guide</a></li>
+                <li><a href="#" className="hover:text-white transition">Privacy Policy</a></li>
+                <li><a href="#" className="hover:text-white transition">Terms of Service</a></li>
+              </ul>
+            </div>
+
+            {/* Column 4 — Contact */}
+            <div>
+              <h4 className="text-sm font-bold uppercase tracking-wider mb-4">Contact Us</h4>
+              <ul className="space-y-3 text-sm text-slate-400">
+                <li className="flex items-start gap-2">
+                  <span className="text-blue-400">📍</span>
+                  <span>123 Travel Street<br/>Mumbai, India 400001</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="text-blue-400">📞</span>
+                  <span>+91 9963899355</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="text-blue-400">✉️</span>
+                  <span>support@aitravelplanner.com</span>
+                </li>
+              </ul>
+              {/* 24/7 Badge */}
+              <div className="mt-4 inline-flex items-center gap-2 px-3 py-1.5 bg-green-500/20 text-green-400 rounded-full text-xs font-medium">
+                <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                24/7 Available
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="mt-10 text-center text-xs text-gray-400">
-          &copy; 2026 AI Travel Planner. All rights reserved.
+        {/* Bottom Bar */}
+        <div className="border-t border-slate-800">
+          <div className="mx-auto max-w-7xl px-6 py-6 flex flex-col md:flex-row items-center justify-between gap-4">
+            <p className="text-sm text-slate-400">
+              © 2026 AI Travel Planner. All rights reserved.
+            </p>
+            <div className="flex gap-6 text-sm text-slate-400">
+              <a href="#" className="hover:text-white transition">Privacy</a>
+              <a href="#" className="hover:text-white transition">Terms</a>
+              <a href="#" className="hover:text-white transition">Cookies</a>
+            </div>
+          </div>
         </div>
       </footer>
     </div>

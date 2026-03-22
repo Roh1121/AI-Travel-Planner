@@ -1,12 +1,16 @@
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, List
 from datetime import datetime, timezone
 
 import requests
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from dotenv import load_dotenv
 from travel_engine import generate_itinerary, get_city_coordinates
+
+# Load environment variables from .env file
+load_dotenv()
 
 app = FastAPI()
 app.add_middleware(
@@ -22,6 +26,113 @@ class TripRequest(BaseModel):
     days: int
     budget: int
     travelStyle: str
+
+
+class ChatMessage(BaseModel):
+    message: str
+    history: Optional[List[Dict[str, str]]] = None
+
+
+class ChatResponse(BaseModel):
+    response: str
+
+
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent"
+
+# Debug: Print API key status (key value hidden for security)
+print(f"Gemini API Key loaded: {'Yes' if GEMINI_API_KEY else 'No'}")
+print(f"OpenWeather API Key loaded: {'Yes' if os.getenv('OPENWEATHER_API_KEY') else 'No'}")
+
+
+def chat_with_gemini(message: str, history: Optional[List[Dict[str, str]]] = None) -> str:
+    """Send message to Gemini Flash and return response."""
+    if not GEMINI_API_KEY:
+        return "I'm sorry, but the chatbot is not configured properly. Please contact support."
+
+    # Simple travel assistant prompt with formatting instructions
+    prompt = f"""You are an energetic AI Travel Assistant! Answer travel questions in a friendly, enthusiastic tone.
+
+CRITICAL FORMATTING REQUIREMENTS:
+1. First line: ONE catchy intro sentence with an emoji
+2. Second line: BLANK LINE (empty)
+3. Then each place on its OWN LINE like this:
+   • Place Name - Short description emoji
+4. After all places: BLANK LINE
+5. Last line: 💡 Pro-tip: Your tip here emoji
+
+RULES:
+- EVERY item must be on a separate line with real line breaks
+- NO long paragraphs - max 1 sentence per bullet
+- NO asterisks ** or markdown formatting
+- Use simple hyphens (-) not em-dashes
+- Short and punchy descriptions only
+
+EXAMPLE:
+Get ready for an amazing adventure in Paris! 🗼
+
+• Eiffel Tower - Iconic iron tower with stunning city views 🗼
+• Louvre Museum - World's largest art museum with Mona Lisa �
+• Notre Dame - Historic Gothic cathedral on the Seine ⛪
+
+💡 Pro-tip: Visit the Eiffel Tower at sunset for magical photos! �
+
+User question: {message}"""
+
+    try:
+        # Use gemini-3.1-flash-lite-preview model
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key={GEMINI_API_KEY}"
+        
+        payload = {
+            "contents": [{
+                "parts": [{"text": prompt}]
+            }],
+            "generationConfig": {
+                "temperature": 0.7,
+                "maxOutputTokens": 500,
+                "topP": 0.95,
+            }
+        }
+
+        headers = {"Content-Type": "application/json"}
+        resp = requests.post(url, headers=headers, json=payload, timeout=30)
+        
+        if resp.status_code == 404:
+            print(f"ERROR 404: {resp.text}")
+            return "API Error: Model not found. Please check your API key has access to Gemini 1.5 Flash."
+        
+        if resp.status_code == 403:
+            print(f"ERROR 403: {resp.text}")
+            return "API Error: Permission denied. Your API key may not have access to this model."
+        
+        if resp.status_code == 400:
+            print(f"ERROR 400: {resp.text}")
+            return "API Error: Bad request. Please check the API format."
+        
+        resp.raise_for_status()
+        data = resp.json()
+
+        # Extract response text
+        if data.get("candidates"):
+            candidate = data["candidates"][0]
+            if candidate.get("content") and candidate["content"].get("parts"):
+                return candidate["content"]["parts"][0].get("text", "No response").strip()
+
+        return "I'm having trouble understanding. Could you try asking in a different way?"
+
+    except requests.exceptions.RequestException as e:
+        print(f"Request Error: {str(e)}")
+        return f"Connection error: {str(e)[:80]}"
+    except Exception as e:
+        print(f"Unexpected error: {str(e)}")
+        return "I encountered an error. Please try again."
+
+
+@app.post("/chat", response_model=ChatResponse)
+def chat_endpoint(chat_data: ChatMessage):
+    """Chat endpoint for travel assistant."""
+    response = chat_with_gemini(chat_data.message, chat_data.history)
+    return ChatResponse(response=response)
 
 
 def get_weather(city: str) -> Dict[str, Any]:

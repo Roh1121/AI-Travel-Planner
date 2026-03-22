@@ -11,7 +11,7 @@
  *  - /trip/:tripId/weather → ProtectedRoute(TripWeather)
  */
 
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import HomePage from "./pages/HomePage";
@@ -23,6 +23,14 @@ import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import TripPreview from "./pages/TripPreview";
 import TripWeather from "./pages/TripWeather";
+import ChatBot from "./components/ChatBot";
+
+const ChatBotWrapper = () => {
+  const location = useLocation();
+  const hideOnRoutes = ["/login", "/signup"];
+  if (hideOnRoutes.includes(location.pathname)) return null;
+  return <ChatBot />;
+};
 
 const App = () => {
   return (
@@ -84,6 +92,7 @@ const App = () => {
             }
           />
         </Routes>
+        <ChatBotWrapper />
       </BrowserRouter>
     </AuthProvider>
   );
